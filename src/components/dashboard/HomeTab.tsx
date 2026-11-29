@@ -180,15 +180,6 @@ export default function HomeTab({
         )}
       </div>
 
-      {/* 90-Day Weekly Novelty Timeline */}
-      <WeeklyNoveltyTimeline
-        goalId={activeGoal.id}
-        category={activeGoal.category}
-        goalTitle={activeGoal.title}
-        isWeekly={isWeekly}
-        theme={theme}
-      />
-
       {/* Energy Harvest Banner (if bubbles are waiting) */}
       {bubbles.length > 0 && (
         <button
@@ -328,6 +319,15 @@ export default function HomeTab({
           </a>
         </div>
       </div>
+
+      {/* 90-Day Weekly Novelty Timeline */}
+      <WeeklyNoveltyTimeline
+        goalId={activeGoal.id}
+        category={activeGoal.category}
+        goalTitle={activeGoal.title}
+        isWeekly={isWeekly}
+        theme={theme}
+      />
     </div>
   );
 }

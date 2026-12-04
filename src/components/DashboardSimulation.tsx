@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Goal, QuizAnswers, CloudBubble, AccomplishedMilestone } from '../types';
+import React, { useState, useEffect } from 'react';
+import { Goal, QuizAnswers, CloudBubble, AccomplishedMilestone, PlanProgressState } from '../types';
 import { 
   Target, 
   TrendingUp, 
@@ -29,10 +29,12 @@ import { useHabit } from '../context/HabitContext';
 import { formatDrivingStreak } from '../utils/units';
 import { MILESTONE_STAGES } from '../utils/milestones';
 import MilestoneShareModal from './MilestoneShareModal';
+import { getPlanProgressMap, savePlanProgressMap } from '../services/storage';
 
 interface DashboardSimulationProps {
   goal: Goal;
   onReset: () => void;
+  onAddPlan?: () => void;
   answers: QuizAnswers;
   onUpdateAnswers?: (newAnswers: QuizAnswers) => void;
   user?: any;
@@ -47,6 +49,7 @@ type TabType = 'home' | 'community' | 'progress' | 'profile';
 export default function DashboardSimulation({ 
   goal, 
   onReset, 
+  onAddPlan,
   answers, 
   onUpdateAnswers,
   user,
@@ -55,10 +58,69 @@ export default function DashboardSimulation({
   theme = 'light',
   onToggleTheme
 }: DashboardSimulationProps) {
-  const { unitSystem, isUS } = useHabit();
+  const { unitSystem, isUS, activePlans, switchPlan, removePlan } = useHabit();
   // Store the active focusing goal. It defaults to the onboarding selected habit.
   const [activeGoal, setActiveGoal] = useState<Goal>(goal);
-  
+
+  const getDefaultAnchor = (g: Goal): string => {
+    const isWeeklyGoal =
+      g.selectedOption?.scheduleText?.toLowerCase().includes('week') ||
+      g.title.toLowerCase().includes('weekly');
+    return isWeeklyGoal ? 'Sunday grocery run' : 'morning coffee';
+  };
+
+  const createEmptyPlanProgress = (g: Goal): PlanProgressState => ({
+    individualEnergy: 0,
+    streak: 0,
+    hasLoggedToday: false,
+    checklist: { habitDone: false, anchorDone: false, reflectDone: false },
+    bubbles: [],
+    poppedTaskClouds: {},
+    poppedStreakValue: 0,
+    accomplishedMilestones: [],
+    anchorHabit: getDefaultAnchor(g)
+  });
+
+  // Per-plan progress map persisted in localStorage
+  const [planProgressMap, setPlanProgressMap] = useState<Record<string, PlanProgressState>>(() => {
+    const loaded = getPlanProgressMap();
+    try {
+      const isCalibrated = localStorage.getItem('hbw_demo_zero_clouds_v2');
+      if (!isCalibrated) {
+        localStorage.setItem('hbw_demo_zero_clouds_v2', 'true');
+        localStorage.setItem('hbw_individual_energy', '0');
+        localStorage.setItem('hbw_streak', '0');
+      }
+      if (!loaded[goal.id]) {
+        const legacyEnergy = parseInt(localStorage.getItem('hbw_individual_energy') || '0', 10) || 0;
+        const legacyStreak = parseInt(localStorage.getItem('hbw_streak') || '0', 10) || 0;
+        let legacyMilestones: AccomplishedMilestone[] = [];
+        const savedMilestones = localStorage.getItem('hbw_accomplished_milestones');
+        if (savedMilestones) {
+          const parsed = JSON.parse(savedMilestones);
+          if (Array.isArray(parsed)) legacyMilestones = parsed;
+        }
+        const legacyAnchor = localStorage.getItem('hbw_anchor_habit') || getDefaultAnchor(goal);
+        const seeded: PlanProgressState = {
+          ...createEmptyPlanProgress(goal),
+          individualEnergy: legacyEnergy,
+          streak: legacyStreak,
+          accomplishedMilestones: legacyMilestones,
+          anchorHabit: legacyAnchor
+        };
+        const nextMap = { ...loaded, [goal.id]: seeded };
+        savePlanProgressMap(nextMap);
+        return nextMap;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return loaded;
+  });
+
+  const initialProgress = planProgressMap[goal.id] || createEmptyPlanProgress(goal);
+  const [hydratedGoalId, setHydratedGoalId] = useState<string>(goal.id);
+
   // Mobile app bottom tab selection state
   const [activeTab, setActiveTab] = useState<TabType>('home');
 
@@ -66,72 +128,26 @@ export default function DashboardSimulation({
   const [showOverflowMenu, setShowOverflowMenu] = useState<boolean>(false);
   const [showScreenshotModal, setShowScreenshotModal] = useState<boolean>(false);
 
-  // Interactive habit progress states (calibrated for fresh starts & usability tests)
-  const [streak, setStreak] = useState<number>(() => {
-    try {
-      const isCalibrated = localStorage.getItem('hbw_demo_zero_clouds_v2');
-      if (!isCalibrated) {
-        localStorage.setItem('hbw_demo_zero_clouds_v2', 'true');
-        localStorage.setItem('hbw_individual_energy', '0');
-        localStorage.setItem('hbw_streak', '0');
-        return 0;
-      }
-      const saved = localStorage.getItem('hbw_streak');
-      if (saved !== null) return parseInt(saved, 10);
-    } catch {
-      // ignore
-    }
-    return 0;
-  });
-  const [hasLoggedToday, setHasLoggedToday] = useState<boolean>(false);
+  // Interactive habit progress states (isolated per plan)
+  const [streak, setStreak] = useState<number>(initialProgress.streak);
+  const [hasLoggedToday, setHasLoggedToday] = useState<boolean>(initialProgress.hasLoggedToday);
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
-  const [individualEnergy, setIndividualEnergy] = useState<number>(() => {
-    try {
-      const isCalibrated = localStorage.getItem('hbw_demo_zero_clouds_v2');
-      if (!isCalibrated) {
-        localStorage.setItem('hbw_demo_zero_clouds_v2', 'true');
-        localStorage.setItem('hbw_individual_energy', '0');
-        localStorage.setItem('hbw_streak', '0');
-        return 0;
-      }
-      const saved = localStorage.getItem('hbw_individual_energy');
-      if (saved !== null) return parseInt(saved, 10);
-    } catch {
-      // ignore
-    }
-    return 0; // Starts at 0 so first milestone (3 clouds) occurs after 3 clouds clicked
-  });
+  const [individualEnergy, setIndividualEnergy] = useState<number>(initialProgress.individualEnergy);
   const [dismissedBubbleAlert, setDismissedBubbleAlert] = useState<boolean>(false);
 
   // Notification configuration state
   const [hasConfiguredNotifications, setHasConfiguredNotifications] = useState<boolean>(false);
-  const [anchorHabit, setAnchorHabit] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('hbw_anchor_habit');
-      if (saved) return saved;
-    } catch {
-      // ignore
-    }
-    const isWeeklyGoal = activeGoal.selectedOption?.scheduleText?.toLowerCase().includes('week') || activeGoal.title.toLowerCase().includes('weekly');
-    return isWeeklyGoal ? 'Sunday grocery run' : 'morning coffee';
-  });
+  const [anchorHabit, setAnchorHabit] = useState<string>(
+    initialProgress.anchorHabit || getDefaultAnchor(goal)
+  );
 
-  // Shared Bubble State for Ecosystem Tree: starts EMPTY for demo consistency
-  const [bubbles, setBubbles] = useState<CloudBubble[]>([]);
+  // Shared Bubble State for Ecosystem Tree (isolated per plan)
+  const [bubbles, setBubbles] = useState<CloudBubble[]>(initialProgress.bubbles);
 
-  // Accomplished milestones persisted across sessions for Profile card & sharing
-  const [accomplishedMilestones, setAccomplishedMilestones] = useState<AccomplishedMilestone[]>(() => {
-    try {
-      const saved = localStorage.getItem('hbw_accomplished_milestones');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  // Accomplished milestones persisted per plan
+  const [accomplishedMilestones, setAccomplishedMilestones] = useState<AccomplishedMilestone[]>(
+    initialProgress.accomplishedMilestones
+  );
   const [shareModalMilestone, setShareModalMilestone] = useState<AccomplishedMilestone | null>(null);
 
   // Category bubble types - each cloud is worth 1 task
@@ -163,34 +179,26 @@ export default function DashboardSimulation({
     setActiveGoal(goal);
   }, [goal]);
 
-  // When activeGoal changes (starting a new habit or switching in HabitsManager),
-  // reset all task tracking, clouds, and progress score to the initial state for demo consistency
-  const prevGoalIdRef = useRef<string>(activeGoal.id);
-  useEffect(() => {
-    if (prevGoalIdRef.current !== activeGoal.id) {
-      prevGoalIdRef.current = activeGoal.id;
-      setChecklist({ habitDone: false, anchorDone: false, reflectDone: false });
-      setBubbles([]);
-      setPoppedTaskClouds({});
-      setPoppedStreakValue(0);
-      setHasLoggedToday(false);
-      setStreak(0);
-      setIndividualEnergy(0);
-      try {
-        localStorage.setItem('hbw_individual_energy', '0');
-        localStorage.setItem('hbw_streak', '0');
-      } catch {
-        // ignore
-      }
-    }
-  }, [activeGoal.id]);
+  // Interactive checklist sub-items (isolated per plan)
+  const [checklist, setChecklist] = useState(initialProgress.checklist);
 
-  // Interactive checklist sub-items
-  const [checklist, setChecklist] = useState({
-    habitDone: false,
-    anchorDone: false,
-    reflectDone: false
-  });
+  // Hydrate per-plan progress whenever the user switches to a different plan
+  useEffect(() => {
+    if (activeGoal.id !== hydratedGoalId) {
+      const stored = planProgressMap[activeGoal.id] || createEmptyPlanProgress(activeGoal);
+      setChecklist(stored.checklist);
+      setBubbles(stored.bubbles);
+      setPoppedTaskClouds(stored.poppedTaskClouds);
+      setPoppedStreakValue(stored.poppedStreakValue);
+      setHasLoggedToday(stored.hasLoggedToday);
+      setStreak(stored.streak);
+      setIndividualEnergy(stored.individualEnergy);
+      setAccomplishedMilestones(stored.accomplishedMilestones);
+      setAnchorHabit(stored.anchorHabit || getDefaultAnchor(activeGoal));
+      setDismissedBubbleAlert(false);
+      setHydratedGoalId(activeGoal.id);
+    }
+  }, [activeGoal, hydratedGoalId, planProgressMap]);
 
   // Global Escape key listener to dismiss overlays
   useEffect(() => {
@@ -219,8 +227,10 @@ export default function DashboardSimulation({
   ];
 
   // Track which task clouds and streak bonus cloud have been popped (watered) today to support undoing cloud clicks
-  const [poppedTaskClouds, setPoppedTaskClouds] = useState<Record<string, boolean>>({});
-  const [poppedStreakValue, setPoppedStreakValue] = useState<number>(0);
+  const [poppedTaskClouds, setPoppedTaskClouds] = useState<Record<string, boolean>>(
+    initialProgress.poppedTaskClouds
+  );
+  const [poppedStreakValue, setPoppedStreakValue] = useState<number>(initialProgress.poppedStreakValue);
 
   const handleCheckItem = (item: 'habitDone' | 'anchorDone' | 'reflectDone') => {
     const isChecking = !checklist[item];
@@ -384,8 +394,10 @@ export default function DashboardSimulation({
     };
   }, [hasLoggedToday, streak, individualEnergy, activeGoal, checklist]);
 
-  // Dispatch sync event whenever states change
+  // Dispatch sync event & persist per-plan progress snapshot whenever states change
   useEffect(() => {
+    if (activeGoal.id !== hydratedGoalId) return;
+
     window.dispatchEvent(new CustomEvent('hbw:sync-state', {
       detail: {
         streak,
@@ -396,16 +408,53 @@ export default function DashboardSimulation({
         checklist,
       }
     }));
+
+    const snapshot: PlanProgressState = {
+      individualEnergy,
+      streak,
+      hasLoggedToday,
+      checklist,
+      bubbles,
+      poppedTaskClouds,
+      poppedStreakValue,
+      accomplishedMilestones,
+      anchorHabit
+    };
+
+    setPlanProgressMap((prev) => {
+      const next = { ...prev, [activeGoal.id]: snapshot };
+      savePlanProgressMap(next);
+      return next;
+    });
+
     try {
       localStorage.setItem('hbw_individual_energy', individualEnergy.toString());
       localStorage.setItem('hbw_streak', streak.toString());
+      localStorage.setItem('hbw_accomplished_milestones', JSON.stringify(accomplishedMilestones));
+      localStorage.setItem('hbw_anchor_habit', anchorHabit);
     } catch {
       // ignore
     }
-  }, [streak, hasLoggedToday, individualEnergy, activeGoal, checklist]);
+  }, [
+    streak,
+    hasLoggedToday,
+    individualEnergy,
+    activeGoal.id,
+    activeGoal.title,
+    activeGoal.category,
+    hydratedGoalId,
+    checklist,
+    bubbles,
+    poppedTaskClouds,
+    poppedStreakValue,
+    accomplishedMilestones,
+    anchorHabit
+  ]);
 
   // Record any newly accomplished milestones whenever Growth points advance
   useEffect(() => {
+    if (activeGoal.id !== hydratedGoalId) return;
+
     setAccomplishedMilestones((prev) => {
       const newlyUnlocked = MILESTONE_STAGES.filter(
         (stage) =>
@@ -421,15 +470,24 @@ export default function DashboardSimulation({
       }));
 
       if (newlyUnlocked.length === 0) return prev;
-      const updated = [...prev, ...newlyUnlocked];
-      try {
-        localStorage.setItem('hbw_accomplished_milestones', JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-      return updated;
+      return [...prev, ...newlyUnlocked];
     });
-  }, [individualEnergy, streak, activeGoal.title, activeGoal.category]);
+  }, [individualEnergy, streak, activeGoal.id, activeGoal.title, activeGoal.category, hydratedGoalId]);
+
+  const handleSelectPlan = (planGoal: Goal) => {
+    switchPlan(planGoal);
+  };
+
+  const handleRemovePlan = (goalId: string) => {
+    removePlan(goalId);
+    setPlanProgressMap((prev) => {
+      if (!(goalId in prev)) return prev;
+      const next = { ...prev };
+      delete next[goalId];
+      savePlanProgressMap(next);
+      return next;
+    });
+  };
 
   // Projected 3-Month metrics calculator based on active habit category
   const getMetricsLabels = () => {
@@ -617,6 +675,9 @@ export default function DashboardSimulation({
         user={user}
         answers={answers}
         activeGoal={activeGoal}
+        activePlans={activePlans}
+        onSelectPlan={handleSelectPlan}
+        onAddPlan={onAddPlan}
         onUpdateAnswers={onUpdateAnswers}
         onSignOut={onSignOut}
         onOpenAuth={onOpenAuth}
@@ -713,6 +774,11 @@ export default function DashboardSimulation({
             onToggleTheme={onToggleTheme}
             activeGoal={activeGoal}
             setActiveGoal={setActiveGoal}
+            activePlans={activePlans}
+            planProgressMap={planProgressMap}
+            onSelectPlan={handleSelectPlan}
+            onRemovePlan={handleRemovePlan}
+            onAddPlan={onAddPlan}
             onReset={onReset}
             anchorHabit={anchorHabit}
             setAnchorHabit={setAnchorHabit}

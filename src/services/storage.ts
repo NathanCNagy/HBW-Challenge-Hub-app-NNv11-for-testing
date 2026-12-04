@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Goal, QuizAnswers } from '../types';
+import { Goal, QuizAnswers, PlanProgressState } from '../types';
 
 export interface CompletionHistoryEntry {
   date: string; // YYYY-MM-DD
@@ -72,6 +72,44 @@ export const setCommittedGoal = (goal: Goal | null) => {
   } else {
     storage.delete('hbw_committed_goal');
   }
+};
+
+export const getActivePlans = (fallbackGoal?: Goal | null): Goal[] => {
+  const saved = storage.getString('hbw_active_plans');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return fallbackGoal ? [fallbackGoal] : [];
+};
+
+export const saveActivePlans = (plans: Goal[]) => {
+  if (plans.length > 0) {
+    storage.set('hbw_active_plans', JSON.stringify(plans));
+  } else {
+    storage.delete('hbw_active_plans');
+  }
+};
+
+export const getPlanProgressMap = (): Record<string, PlanProgressState> => {
+  const saved = storage.getString('hbw_plan_progress_map');
+  if (!saved) return {};
+  try {
+    const parsed = JSON.parse(saved);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const savePlanProgressMap = (map: Record<string, PlanProgressState>) => {
+  storage.set('hbw_plan_progress_map', JSON.stringify(map));
 };
 
 export const getQuizAnswers = (defaultAnswers: QuizAnswers): QuizAnswers => {

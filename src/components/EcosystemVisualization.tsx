@@ -9,6 +9,7 @@ import {
   MASTERY_OVERFLOW_STAGE,
   MilestoneStageConfig
 } from '../utils/milestones';
+import { getPillarTheme } from '../utils/pillarTheme';
 
 interface EcosystemVisualizationProps {
   category: 'Environment' | 'Well-Being' | 'Compassion' | 'Responsible AI';
@@ -387,16 +388,23 @@ export default function EcosystemVisualization({
     individualEnergy >= 12 ? 'Above Team Median 🌟' :
     'Active Impact Explorer 🌱';
 
+  const pillarTheme = getPillarTheme(category);
+  const PillarIcon = pillarTheme.icon;
+
   return (
     <div className="flex flex-col gap-4 w-full">
       {/* Interactive Alipay-Style Ant Forest Stage */}
       <div className={`relative w-full h-[420px] rounded-[20px] overflow-hidden flex flex-col justify-between p-4 transition-all duration-300 border ${
         theme === 'dark' 
           ? 'bg-[#0A0A0C] border-[#1F1F24] shadow-md text-white' 
-          : 'bg-gradient-to-b from-[#EBF5FF] via-[#E2F0FE] to-[#D5E8FC] border-[#BDE0FE] shadow-sm text-[#1C1C1E]'
+          : `${pillarTheme.skyLightBg} ${pillarTheme.stageLightBorder} shadow-sm text-[#1C1C1E]`
       }`}>
-        {/* Dynamic visual overlay corresponding to category */}
-        <div className={`absolute inset-0 bg-gradient-to-b ${groupStats.visualColor} ${theme === 'dark' ? 'opacity-25' : 'opacity-40'} pointer-events-none`} />
+        {/* Dynamic visual overlay corresponding to pillar */}
+        <div
+          className={`absolute inset-0 bg-gradient-to-b ${
+            theme === 'dark' ? pillarTheme.skyDarkOverlay : pillarTheme.skyLightOverlay
+          } pointer-events-none transition-colors duration-300`}
+        />
 
         {/* Escalating Stage-Specific Full-Stage Light & Aurora Burst */}
         <AnimatePresence>
@@ -416,11 +424,16 @@ export default function EcosystemVisualization({
         {/* Top Header stats overlay */}
         <div className="flex justify-between items-start z-10">
           <div className={`space-y-0.5 p-2 px-3 rounded-full border backdrop-blur-md ${
-            theme === 'dark' ? 'bg-[#121214]/80 border-[#1F1F24]' : 'bg-white/90 border-[#BDE0FE] shadow-2xs'
+            theme === 'dark' ? 'bg-[#121214]/80 border-[#1F1F24]' : 'bg-white/90 border-white/80 shadow-2xs'
           }`}>
-            <span className={`text-[9px] font-sans uppercase tracking-wider font-bold block ${
-              theme === 'dark' ? 'text-[#98989D]' : 'text-[#5C6C7E]'
-            }`}>GROWTH</span>
+            <div className="flex items-center gap-1">
+              <PillarIcon className="w-2.5 h-2.5 shrink-0" style={{ color: pillarTheme.accentHex }} />
+              <span className={`text-[9px] font-sans uppercase tracking-wider font-bold block ${
+                theme === 'dark' ? 'text-[#98989D]' : 'text-[#5C6C7E]'
+              }`}>
+                GROWTH · {pillarTheme.shortLabel}
+              </span>
+            </div>
             <div className="flex items-center gap-1.5">
               <Cloud className="w-3.5 h-3.5 text-[#0080FF]" />
               <span className={`text-sm font-serif font-semibold tabular-nums ${

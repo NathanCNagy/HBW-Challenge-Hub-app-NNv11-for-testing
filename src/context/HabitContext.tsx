@@ -8,6 +8,9 @@ import { Goal, QuizAnswers } from '../types';
 import { 
   getCommittedGoal, 
   setCommittedGoal as saveCommittedGoal, 
+  getActivePlans,
+  saveActivePlans,
+  savePlanProgressMap,
   getQuizAnswers, 
   setQuizAnswers as saveQuizAnswers,
   storage 
@@ -31,9 +34,14 @@ export interface HabitContextValue {
   signOutUser: () => Promise<void>;
   goToAuth: () => void;
 
-  // Active Goal & Onboarding
+  // Active Goal, Multi-Plan & Onboarding
   committedGoal: Goal | null;
+  activePlans: Goal[];
   commitGoal: (goal: Goal) => void;
+  addPlan: (goal: Goal) => void;
+  switchPlan: (goal: Goal) => void;
+  updateActivePlanDetails: (goal: Goal) => void;
+  removePlan: (goalId: string) => void;
   resetGoal: () => void;
   answers: QuizAnswers;
   updateAnswers: React.Dispatch<React.SetStateAction<QuizAnswers>>;
@@ -88,8 +96,16 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
 
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
-  // Goal & Answers state
+  // Goal, Multi-Plan & Answers state
   const [committedGoal, setCommittedGoalState] = useState<Goal | null>(() => getCommittedGoal());
+  const [activePlans, setActivePlansState] = useState<Goal[]>(() => {
+    const initialGoal = getCommittedGoal();
+    const loaded = getActivePlans(initialGoal);
+    if (initialGoal && !loaded.some(p => p.id === initialGoal.id)) {
+      return [initialGoal, ...loaded];
+    }
+    return loaded;
+  });
   const [answers, setAnswersState] = useState<QuizAnswers>(() => getQuizAnswers(DEFAULT_QUIZ_ANSWERS));
 
   // Streak & Gamified Energy
@@ -180,9 +196,16 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
   const commitGoal = (goal: Goal) => {
     setCommittedGoalState(goal);
     saveCommittedGoal(goal);
+    setActivePlansState((prev) => {
+      const exists = prev.some((p) => p.id === goal.id);
+      const next = exists ? prev.map((p) => (p.id === goal.id ? goal : p)) : [goal];
+      saveActivePlans(next);
+      return next;
+    });
     storage.set('hbw_has_logged_in', 'true');
     setStreak(0);
     setIndividualEnergy(0);
+    savePlanProgressMap({});
     try {
       localStorage.setItem('hbw_individual_energy', '0');
       localStorage.setItem('hbw_streak', '0');
@@ -191,11 +214,62 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const addPlan = (goal: Goal) => {
+    setActivePlansState((prev) => {
+      const exists = prev.some((p) => p.id === goal.id);
+      const next = exists ? prev.map((p) => (p.id === goal.id ? goal : p)) : [...prev, goal];
+      saveActivePlans(next);
+      return next;
+    });
+    setCommittedGoalState(goal);
+    saveCommittedGoal(goal);
+    storage.set('hbw_has_logged_in', 'true');
+  };
+
+  const switchPlan = (goal: Goal) => {
+    setActivePlansState((prev) => {
+      if (prev.some((p) => p.id === goal.id)) return prev;
+      const next = [...prev, goal];
+      saveActivePlans(next);
+      return next;
+    });
+    setCommittedGoalState(goal);
+    saveCommittedGoal(goal);
+  };
+
+  const updateActivePlanDetails = (goal: Goal) => {
+    setCommittedGoalState(goal);
+    saveCommittedGoal(goal);
+    setActivePlansState((prev) => {
+      const next = prev.some((p) => p.id === goal.id)
+        ? prev.map((p) => (p.id === goal.id ? goal : p))
+        : [...prev, goal];
+      saveActivePlans(next);
+      return next;
+    });
+  };
+
+  const removePlan = (goalId: string) => {
+    setActivePlansState((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((p) => p.id !== goalId);
+      saveActivePlans(next);
+      if (committedGoal?.id === goalId && next[0]) {
+        setCommittedGoalState(next[0]);
+        saveCommittedGoal(next[0]);
+      }
+      return next;
+    });
+  };
+
   const resetGoal = () => {
     setCommittedGoalState(null);
     saveCommittedGoal(null);
+    setActivePlansState([]);
+    saveActivePlans([]);
     setStreak(0);
     setIndividualEnergy(0);
+    savePlanProgressMap({});
     try {
       localStorage.setItem('hbw_individual_energy', '0');
       localStorage.setItem('hbw_streak', '0');
@@ -232,7 +306,12 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         signOutUser,
         goToAuth,
         committedGoal,
+        activePlans,
         commitGoal,
+        addPlan,
+        switchPlan,
+        updateActivePlanDetails,
+        removePlan,
         resetGoal,
         answers,
         updateAnswers,

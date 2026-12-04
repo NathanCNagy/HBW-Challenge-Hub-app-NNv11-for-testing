@@ -18,7 +18,7 @@ import {
   Flame
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Goal, QuizAnswers, AccomplishedMilestone } from '../../types';
+import { Goal, QuizAnswers, AccomplishedMilestone, PlanProgressState } from '../../types';
 import SmartAlerts from '../SmartAlerts';
 import HabitsManager from '../HabitsManager';
 import { useHabit } from '../../context/HabitContext';
@@ -45,6 +45,11 @@ interface ProfileTabProps {
   accomplishedMilestones?: AccomplishedMilestone[];
   individualEnergy?: number;
   onShareMilestone?: (milestone: AccomplishedMilestone) => void;
+  activePlans?: Goal[];
+  planProgressMap?: Record<string, PlanProgressState>;
+  onSelectPlan?: (goal: Goal) => void;
+  onRemovePlan?: (goalId: string) => void;
+  onAddPlan?: () => void;
 }
 
 export default function ProfileTab({
@@ -64,9 +69,14 @@ export default function ProfileTab({
   onDownloadPDF,
   accomplishedMilestones = [],
   individualEnergy = 0,
-  onShareMilestone
+  onShareMilestone,
+  activePlans,
+  planProgressMap,
+  onSelectPlan,
+  onRemovePlan,
+  onAddPlan
 }: ProfileTabProps) {
-  const { unitSystem, setUnitSystem, isUS, commitGoal } = useHabit();
+  const { unitSystem, setUnitSystem, isUS, updateActivePlanDetails } = useHabit();
   const isWeekly = activeGoal.selectedOption?.scheduleText?.toLowerCase().includes('week') || activeGoal.title.toLowerCase().includes('weekly');
   const [isEditingProfile, setIsEditingProfile] = useState<boolean>(false);
   const [isScheduleExpanded, setIsScheduleExpanded] = useState<boolean>(false);
@@ -130,7 +140,7 @@ export default function ProfileTab({
       action: `${updatedOption.title}: ${updatedOption.description}`
     };
     setActiveGoal(updatedGoal);
-    commitGoal(updatedGoal);
+    updateActivePlanDetails(updatedGoal);
   };
 
   return (
@@ -880,6 +890,11 @@ export default function ProfileTab({
       <HabitsManager
         activeGoal={activeGoal}
         setActiveGoal={setActiveGoal}
+        activePlans={activePlans}
+        planProgressMap={planProgressMap}
+        onSelectPlan={onSelectPlan}
+        onRemovePlan={onRemovePlan}
+        onAddPlan={onAddPlan}
         onResetQuiz={onReset}
         theme={theme}
       />

@@ -16,6 +16,7 @@ import { motion } from 'motion/react';
 import { Goal, QuizAnswers, CloudBubble } from '../../types';
 import { getDailyHabitTip } from '../../utils/tipSelector';
 import { resolveProfileTags } from '../../utils/profileTags';
+import { getPillarTheme } from '../../utils/pillarTheme';
 import WeeklyNoveltyTimeline from './WeeklyNoveltyTimeline';
 
 interface HomeTabProps {
@@ -65,20 +66,31 @@ export default function HomeTab({
 
   const checkedCount = (checklist?.habitDone ? 1 : 0) + (checklist?.anchorDone ? 1 : 0) + (checklist?.reflectDone ? 1 : 0);
   const currentTip = getDailyHabitTip(activeGoal.category, answers, tipOffset);
+  const pillar = getPillarTheme(activeGoal.category);
+  const PillarIcon = pillar.icon;
 
   return (
     <div className="flex flex-col gap-4 w-full">
       {/* Active Focus Header Details (Top of Daily Focus Tab) */}
-      <div className={`p-4 border rounded-[16px] shadow-xs flex flex-col gap-3 relative overflow-hidden transition-colors duration-200 ${
-        theme === 'dark' ? 'bg-[#121214] border-[#1F1F24]' : 'bg-white border-[#E5E5EA]'
-      }`}>
+      <div
+        style={{ borderColor: `${pillar.accentHex}45` }}
+        className={`p-4 border rounded-[16px] shadow-xs flex flex-col gap-3 relative overflow-hidden transition-colors duration-200 ${
+          theme === 'dark' ? 'bg-[#121214]' : 'bg-white'
+        }`}
+      >
         <div className="flex flex-col gap-1.5 z-10">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#6C6C70] dark:text-[#98989D]">
-              Daily Focus
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <PillarIcon className="w-3.5 h-3.5 shrink-0" style={{ color: pillar.accentHex }} />
+              <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#6C6C70] dark:text-[#98989D]">
+                Daily Focus
+              </span>
+              <span className="text-[11px] font-mono font-semibold truncate" style={{ color: pillar.accentHex }}>
+                · {pillar.shortLabel}
+              </span>
+            </div>
             {hasLoggedToday && (
-              <span className="text-[10px] font-sans font-semibold text-[#34C759] flex items-center gap-1">
+              <span className="text-[10px] font-sans font-semibold text-[#34C759] flex items-center gap-1 shrink-0">
                 <CheckCircle className="w-3.5 h-3.5" /> {isWeekly ? 'Logged This Week' : 'Logged Today'}
               </span>
             )}

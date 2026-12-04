@@ -23,7 +23,9 @@ function AppContent() {
     signOutUser,
     goToAuth,
     committedGoal,
+    activePlans,
     commitGoal,
+    addPlan,
     resetGoal,
     answers,
     updateAnswers,
@@ -35,6 +37,7 @@ function AppContent() {
     return committedGoal ? 'dashboard' : 'quiz';
   });
   const [quizStep, setQuizStep] = useState<number>(1);
+  const [isAddingPlan, setIsAddingPlan] = useState<boolean>(false);
 
   // Recommendation outputs
   const [topGoal, setTopGoal] = useState<Goal | null>(null);
@@ -63,7 +66,23 @@ function AppContent() {
   };
 
   const handleCommitGoal = (goal: Goal) => {
-    commitGoal(goal);
+    if (isAddingPlan) {
+      addPlan(goal);
+      setIsAddingPlan(false);
+    } else {
+      commitGoal(goal);
+    }
+    setCurrentPage('dashboard');
+  };
+
+  const handleStartAddPlan = () => {
+    setIsAddingPlan(true);
+    setQuizStep(2);
+    setCurrentPage('quiz');
+  };
+
+  const handleCancelAddPlan = () => {
+    setIsAddingPlan(false);
     setCurrentPage('dashboard');
   };
 
@@ -73,6 +92,7 @@ function AppContent() {
   };
 
   const handleResetQuiz = () => {
+    setIsAddingPlan(false);
     setTopGoal(null);
     setAlternatives([]);
     resetGoal();
@@ -81,6 +101,7 @@ function AppContent() {
   };
 
   const handleSignOut = async () => {
+    setIsAddingPlan(false);
     setCurrentPage('quiz');
     setTopGoal(null);
     setAlternatives([]);
@@ -130,15 +151,17 @@ function AppContent() {
               <>
                 {effectivePage === 'quiz' && (
                   <OnboardingQuiz
-                    key={`quiz-step-${quizStep}`}
+                    key={`quiz-step-${isAddingPlan ? 'add' : quizStep}`}
                     answers={answers}
                     setAnswers={updateAnswers}
                     onSubmit={handleSubmitQuiz}
                     isLoading={isLoading}
-                    skipDemographics={false}
+                    skipDemographics={isAddingPlan}
+                    addPlanMode={isAddingPlan}
+                    existingCategories={activePlans.map((p) => p.category)}
                     theme={theme}
-                    onBack={!user ? goToAuth : handleSignOut}
-                    initialStep={quizStep}
+                    onBack={isAddingPlan ? handleCancelAddPlan : !user ? goToAuth : handleSignOut}
+                    initialStep={isAddingPlan ? 2 : quizStep}
                     onStepChange={setQuizStep}
                     onCommitGoal={handleCommitGoal}
                   />
@@ -160,6 +183,7 @@ function AppContent() {
                   <DashboardSimulation
                     goal={committedGoal}
                     onReset={handleResetQuiz}
+                    onAddPlan={handleStartAddPlan}
                     answers={answers}
                     onUpdateAnswers={updateAnswers}
                     user={user}

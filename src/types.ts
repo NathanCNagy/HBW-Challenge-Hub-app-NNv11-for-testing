@@ -116,3 +116,19 @@ export interface WeeklyTimelineState {
   manualWeekOverride: number | null;
   orderedTwistIds: string[];
 }
+
+export interface PlanProgressState {
+  individualEnergy: number;
+  streak: number;
+  hasLoggedToday: boolean;
+  checklist: {
+    habitDone: boolean;
+    anchorDone: boolean;
+    reflectDone: boolean;
+  };
+  bubbles: CloudBubble[];
+  poppedTaskClouds: Record<string, boolean>;
+  poppedStreakValue: number;
+  accomplishedMilestones: AccomplishedMilestone[];
+  anchorHabit?: string;
+}

@@ -30,6 +30,8 @@ interface OnboardingQuizProps {
   initialStep?: number;
   onStepChange?: (step: number) => void;
   onCommitGoal?: (goal: Goal) => void;
+  addPlanMode?: boolean;
+  existingCategories?: Category[];
 }
 
 export default function OnboardingQuiz({ 
@@ -42,16 +44,17 @@ export default function OnboardingQuiz({
   onBack, 
   initialStep = 1, 
   onStepChange,
-  onCommitGoal
+  onCommitGoal,
+  addPlanMode = false,
+  existingCategories = []
 }: OnboardingQuizProps) {
   const { unitSystem } = useHabit();
   const [step, setStep] = useState<number>(skipDemographics ? 2 : initialStep);
   const isDark = theme === 'dark';
 
-  // Category accordion state: start with current category expanded so users immediately see details
-  const [expandedCategory, setExpandedCategory] = useState<Category | null>(() => {
-    return answers.categories?.[0] || 'Environment';
-  });
+  // Category accordion state: all cards start collapsed until the user taps one to expand
+  const [expandedCategory, setExpandedCategory] = useState<Category | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
 
   // Track effort tier ('more' or 'less') for each category
   const [effortTierMap, setEffortTierMap] = useState<Record<Category, EffortTier>>({
@@ -75,16 +78,9 @@ export default function OnboardingQuiz({
     }
   }, [initialStep, skipDemographics]);
 
-  // Synchronize expanded category if answers.categories changes from outside
-  React.useEffect(() => {
-    if (answers.categories?.[0] && answers.categories[0] !== expandedCategory && !expandedCategory) {
-      setExpandedCategory(answers.categories[0]);
-    }
-  }, [answers.categories]);
-
   // Validate step inputs
   const isStep1Valid = answers.age.trim() !== '' && answers.gender !== '';
-  const activeCategory: Category | null = expandedCategory || answers.categories?.[0] || null;
+  const activeCategory: Category | null = expandedCategory || selectedCategory;
   const isStep2Valid = Boolean(activeCategory);
 
   const handleCommitThisGoal = (categoryName: Category) => {
@@ -117,9 +113,6 @@ export default function OnboardingQuiz({
       const nextS = 2;
       setStep(nextS);
       onStepChange?.(nextS);
-      if (!expandedCategory) {
-        setExpandedCategory(answers.categories?.[0] || 'Environment');
-      }
     } else {
       if (activeCategory) {
         handleCommitThisGoal(activeCategory);
@@ -145,6 +138,7 @@ export default function OnboardingQuiz({
       setExpandedCategory(null);
     } else {
       setExpandedCategory(categoryName);
+      setSelectedCategory(categoryName);
       setAnswers(prev => ({ ...prev, categories: [categoryName] }));
       setTimeout(() => {
         const el = document.getElementById(`category-accordion-${categoryName.toLowerCase().replace(/\s+/g, '-')}`);
@@ -319,12 +313,18 @@ export default function OnboardingQuiz({
               <h2 className={`text-2xl font-serif font-normal tracking-tight sm:text-3xl ${
                 isDark ? 'text-white' : 'text-[#1C1C1E]'
               }`}>
-                Make an <i className="italic font-serif">Impact</i>
+                {addPlanMode ? (
+                  <>Add another <i className="italic font-serif">Plan</i></>
+                ) : (
+                  <>Make an <i className="italic font-serif">Impact</i></>
+                )}
               </h2>
               <p className={`text-sm font-sans leading-relaxed ${
                 isDark ? 'text-[#98989D]' : 'text-[#6C6C70]'
               }`}>
-                Pick an area to explore. Tap any category to preview its 3-month plan and routine options before deciding.
+                {addPlanMode
+                  ? 'Pick another pillar to add alongside your active habits. Your existing progress stays saved.'
+                  : 'Pick an area to explore. Tap any category to preview its 3-month plan and routine options before deciding.'}
               </p>
             </div>
 
@@ -332,7 +332,7 @@ export default function OnboardingQuiz({
             <div className="flex flex-col gap-3">
               {categories.map((c) => {
                 const isExpanded = expandedCategory === c.name;
-                const isSelected = (answers.categories || []).includes(c.name) || isExpanded;
+                const isSelected = selectedCategory === c.name || isExpanded;
                 const goal = TOP_IMPACT_GOALS[c.name];
                 const currentEffort = effortTierMap[c.name] || 'more';
                 const currentDays = daysPerWeekMap[c.name] || 3;
@@ -373,11 +373,18 @@ export default function OnboardingQuiz({
                           {c.icon}
                         </div>
                         <div className="space-y-0.5 min-w-0 flex-1">
-                          <h3 className={`text-base font-sans font-bold leading-tight ${
-                            isDark ? 'text-white' : 'text-[#1C1C1E]'
-                          }`}>
-                            {c.title}
-                          </h3>
+                          <div className="flex items-center gap-2">
+                            <h3 className={`text-base font-sans font-bold leading-tight ${
+                              isDark ? 'text-white' : 'text-[#1C1C1E]'
+                            }`}>
+                              {c.title}
+                            </h3>
+                            {addPlanMode && existingCategories.includes(c.name) && (
+                              <span className="text-[11px] font-mono text-[#34C759] font-semibold">
+                                · Active
+                              </span>
+                            )}
+                          </div>
                           <p className={`text-xs font-sans leading-normal ${
                             isDark ? 'text-[#98989D]' : 'text-[#6C6C70]'
                           }`}>
@@ -729,7 +736,11 @@ export default function OnboardingQuiz({
                               onClick={() => handleCommitThisGoal(c.name)}
                               className="w-full h-[46px] px-5 bg-[#0080FF] hover:bg-[#0066CC] active:scale-[0.99] text-white font-sans font-semibold text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md mt-1"
                             >
-                              <span>Start with this Habit: {activeOption.scheduleText}</span>
+                              <span>
+                                {addPlanMode
+                                  ? `Add Plan: ${activeOption.scheduleText}`
+                                  : `Start with this Habit: ${activeOption.scheduleText}`}
+                              </span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </div>
@@ -746,15 +757,17 @@ export default function OnboardingQuiz({
 
       {/* Navigation footer */}
       <div className="mt-8 flex flex-col items-center gap-3">
-        {/* Step dots indicator: 2 actual steps in the quiz */}
-        <div className="flex items-center justify-center gap-1.5" aria-label={`Step ${step} of 2`}>
-          <div className={`h-1.5 rounded-full transition-all duration-300 ${
-            step === 1 ? 'w-5 bg-[#0080FF]' : isDark ? 'w-2 bg-[#3A3A3C]' : 'w-2 bg-[#D1D1D6]'
-          }`} />
-          <div className={`h-1.5 rounded-full transition-all duration-300 ${
-            step === 2 ? 'w-5 bg-[#0080FF]' : isDark ? 'w-2 bg-[#3A3A3C]' : 'w-2 bg-[#D1D1D6]'
-          }`} />
-        </div>
+        {/* Step dots indicator: hidden when adding a plan directly from Profile */}
+        {!addPlanMode && (
+          <div className="flex items-center justify-center gap-1.5" aria-label={`Step ${step} of 2`}>
+            <div className={`h-1.5 rounded-full transition-all duration-300 ${
+              step === 1 ? 'w-5 bg-[#0080FF]' : isDark ? 'w-2 bg-[#3A3A3C]' : 'w-2 bg-[#D1D1D6]'
+            }`} />
+            <div className={`h-1.5 rounded-full transition-all duration-300 ${
+              step === 2 ? 'w-5 bg-[#0080FF]' : isDark ? 'w-2 bg-[#3A3A3C]' : 'w-2 bg-[#D1D1D6]'
+            }`} />
+          </div>
+        )}
 
         {/* Helpful error-prevention hint when selection is incomplete */}
         {!((step === 1 && isStep1Valid) || (step === 2 && isStep2Valid)) && (
@@ -792,7 +805,10 @@ export default function OnboardingQuiz({
             </div>
           ) : step === 2 && activeCategory ? (
             <div className="flex items-center gap-2">
-              <span>Start Habit: {daysPerWeekMap[activeCategory] || 3} {(daysPerWeekMap[activeCategory] || 3) === 1 ? 'day' : 'days'} / week</span>
+              <span>
+                {addPlanMode ? 'Add Plan' : 'Start Habit'}: {daysPerWeekMap[activeCategory] || 3}{' '}
+                {(daysPerWeekMap[activeCategory] || 3) === 1 ? 'day' : 'days'} / week
+              </span>
               <ArrowRight className="w-4 h-4" />
             </div>
           ) : (

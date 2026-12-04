@@ -13,10 +13,13 @@ import {
   LogOut, 
   AlertCircle,
   Sliders,
-  ChevronRight
+  ChevronRight,
+  Plus,
+  Check
 } from 'lucide-react';
 import { QuizAnswers, Goal } from '../../types';
 import { useHabit } from '../../context/HabitContext';
+import { getPillarTheme } from '../../utils/pillarTheme';
 
 interface OverflowSettingsMenuProps {
   isOpen: boolean;
@@ -32,6 +35,9 @@ interface OverflowSettingsMenuProps {
   onDownloadPDF?: () => void;
   onOpenScreenshots?: () => void;
   onOpenProfile?: () => void;
+  activePlans?: Goal[];
+  onSelectPlan?: (goal: Goal) => void;
+  onAddPlan?: () => void;
 }
 
 export default function OverflowSettingsMenu({
@@ -44,7 +50,10 @@ export default function OverflowSettingsMenu({
   activeGoal,
   onSignOut,
   onOpenAuth,
-  onOpenProfile
+  onOpenProfile,
+  activePlans,
+  onSelectPlan,
+  onAddPlan
 }: OverflowSettingsMenuProps) {
   const { unitSystem, setUnitSystem } = useHabit();
   const [confirmSignOut, setConfirmSignOut] = useState<boolean>(false);
@@ -102,6 +111,106 @@ export default function OverflowSettingsMenu({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* Duolingo-style Pillar Plan Switcher */}
+            {(() => {
+              const plans =
+                activePlans && activePlans.length > 0
+                  ? activePlans
+                  : activeGoal
+                    ? [activeGoal]
+                    : [];
+              if (plans.length === 0) return null;
+
+              return (
+                <div
+                  className={`p-2.5 border rounded-[14px] flex flex-col gap-2 ${
+                    theme === 'dark' ? 'bg-[#0A0A0C] border-[#1F1F24]' : 'bg-[#F5F5F7] border-[#E5E5EA]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-mono font-bold uppercase tracking-wider ${
+                        theme === 'dark' ? 'text-[#98989D]' : 'text-[#6C6C70]'
+                      }`}
+                    >
+                      {plans.length > 1 ? 'Switch Plan' : 'Active Plan'}
+                    </span>
+                    {onAddPlan && plans.length < 4 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleClose();
+                          onAddPlan();
+                        }}
+                        className="inline-flex items-center gap-0.5 text-[11px] font-sans font-semibold text-[#0080FF] hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add Plan</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {plans.map((plan) => {
+                      const isCurrent = activeGoal?.id === plan.id;
+                      const pillar = getPillarTheme(plan.category);
+                      const PillarIcon = pillar.icon;
+
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectPlan && !isCurrent) {
+                              onSelectPlan(plan);
+                            }
+                            handleClose();
+                          }}
+                          style={isCurrent ? { borderColor: pillar.accentHex } : undefined}
+                          className={`p-2 rounded-[11px] border text-left transition-all flex items-center gap-2 cursor-pointer min-w-0 ${
+                            isCurrent
+                              ? theme === 'dark'
+                                ? 'bg-[#18181C] shadow-xs'
+                                : 'bg-white shadow-xs'
+                              : theme === 'dark'
+                                ? 'bg-[#121214] border-[#1F1F24] hover:border-[#2C2C32]'
+                                : 'bg-white/70 border-[#E5E5EA] hover:bg-white'
+                          }`}
+                        >
+                          <div
+                            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: `${pillar.accentHex}18`,
+                              color: pillar.accentHex
+                            }}
+                          >
+                            <PillarIcon className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`text-[11px] font-sans font-semibold truncate ${
+                                  theme === 'dark' ? 'text-white' : 'text-[#1C1C1E]'
+                                }`}
+                              >
+                                {pillar.shortLabel}
+                              </span>
+                              {isCurrent && (
+                                <Check
+                                  className="w-3 h-3 shrink-0"
+                                  style={{ color: pillar.accentHex }}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Profile Summary Card (Condensed Profile Preview) */}
             <div className={`p-2.5 border rounded-[14px] flex flex-col gap-2 ${
